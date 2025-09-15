@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helldivers 2 Mission Logger (Prefill by Name)</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 1rem;
+        background: #121212;
+        color: #eee;
+      }
+      label {
+        display: block;
+        margin-top: 0.75rem;
+        font-weight: bold;
+      }
+      input,
+      select,
+      textarea,
+      button {
+        margin-top: 0.25rem;
+        padding: 0.4rem 0.6rem;
+        border-radius: 5px;
+        border: none;
+        font-size: 1rem;
+        width: 100%;
+        max-width: 400px;
+        box-sizing: border-box;
+      }
+      textarea {
+        resize: vertical;
+      }
+      button {
+        background: #1e88e5;
+        color: white;
+        border: none;
+        cursor: pointer;
+        margin-top: 1rem;
+        width: auto;
+        padding: 0.6rem 1.2rem;
+        font-weight: bold;
+        border-radius: 8px;
+      }
+      button:hover {
+        background: #1565c0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 100%;
+        margin-top: 1.5rem;
+      }
+      th,
+      td {
+        border: 1px solid #444;
+        padding: 0.5rem 0.7rem;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: #222;
+      }
+      .mission-entry {
+        margin-top: 1rem;
+        border: 1px solid #333;
+        padding: 0.8rem;
+        border-radius: 6px;
+        background: #1e1e1e;
+        max-width: 420px;
+      }
+      .missions-select-group {
+        margin-top: 0.5rem;
+      }
+      .missions-select-group label {
+        font-weight: 600;
+        margin-top: 0.8rem;
+      }
+      @media (max-width: 480px) {
+        input,
+        select,
+        textarea {
+          max-width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Helldivers 2 Mission Logger</h1>
+
+    <form id="missionForm">
+      <label for="nameInput">Name *</label>
+      <input type="text" id="nameInput" autocomplete="off" required placeholder="Enter helldiver name or ID" />
+
+      <label for="planetsInput">Planet(s) of Deployment * (comma separated)</label>
+      <input type="text" id="planetsInput" required placeholder="e.g. Gacrux, Overgoe Prime" />
+
+      <label for="deploymentType">Deployment Type *</label>
+      <select id="deploymentType" required>
+        <option value="">-- Select --</option>
+        <option value="Primary">Primary</option>
+        <option value="Supporting">Supporting</option>
+      </select>
+      <label>Start Time *</label>
+      <button type="button" id="startTimeBtn">Record Start Time</button>
+      <span id="startTimeDisplay" style="display: block; margin-top: 0.5rem; font-style: italic"></span>
+
+      <label>End Time *</label>
+      <button type="button" id="endTimeBtn">Record End Time</button>
+      <span id="endTimeDisplay" style="display: block; margin-top: 0.5rem; font-style: italic"></span>
+
+      <div class="missions-container" id="missionsContainer">
+        <h3>Missions</h3>
+      </div>
+      <button type="button" id="addMissionBtn">+ Add Mission</button>
+
+      <label for="accomplishments">Notable Accomplishments *</label>
+      <textarea id="accomplishments" rows="3" required placeholder="Describe accomplishments..."></textarea>
+
+      <label for="causeOfDeath">Cause of Death *</label>
+      <input type="text" id="causeOfDeath" required placeholder="Enter cause of death or 'Survived'" />
+
+      <button type="submit">Save Entry</button>
+    </form>
+
+    <table id="entriesTable" style="display: none">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Planet(s)</th>
+          <th>Deployment Type</th>
+          <th>Start Time</th>
+          <th>End Time</th>
+          <th>Duration (mins)</th>
+          <th>Missions (Name | Difficulty | Completed)</th>
+          <th>Accomplishments</th>
+          <th>Cause of Death</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <button id="exportBtn" style="display: none">Export CSV</button>
+
+    <script>
+      const missionsData = {
+        "Shared Missions": [
+          "Start Fuel Pumps",
+          "Terminate Illegal Broadcast",
+          "Upload Escape Pod Data",
+          "Spread Democracy",
+          "Conduct Geological Survey",
+          "Emergency Evacuation",
+          "Launch ICBM",
+          "Retrieve Valuable Data",
+          "Evacuate High-Value Assets"
+        ],
+        "Terminids Only Missions": [
+          "Eliminate Brood Commanders",
+          "Activate Oil Pumps",
+          "Purge Hatcheries",
+          "Eliminate Chargers",
+          "Blitz: Search and Destroy",
+          "Eradicate Terminid Swarm",
+          "Eliminate Bile Titans",
+          "Enable Oil Extraction",
+          "Nuke Nursery",
+          "Eliminate Impaler"
+        ],
+        "Automatons Only Missions": [
+          "Eliminate Devastators",
+          "Sabotage Supply Bases",
+          "Destroy Transmission Network",
+          "Sabotage Air Base",
+          "Eliminate Automaton Hulks",
+          "Blitz: Search and Destroy",
+          "Eradicate Automaton Forces",
+          "Eliminate Automaton Factory Strider",
+          "Neutralise Orbital Defenses",
+          "Destroy Command Bunkers"
+        ],
+        "Illuminate Only Missions": [
+          "Evacuate Colonists",
+          "Free Colony",
+          "Retrieve Recon Craft Intel",
+          "Destroy Harvesters",
+          "Blitz: Destroy Illuminate Warp Ships",
+          "Defend Evacuation Site"
+        ],
+        "High Priority Campaign Missions": [
+          "Activate Terminid Control System",
+          "Deactivate Terminid Control System",
+          "Deploy Dark Fluid",
+          "Blitz: Secure Research Site",
+          "Chart Terminid Tunnels",
+          "Collect Gloom-Infused Oil",
+          "Collect Gloom Spore Readings",
+          "Collect Meteorological Data",
+          "Extract Research Probe Data",
+          "Repel Invasion Fleet",
+          "Take Down Overship"
+        ]
+      };
+
+      const difficulties = [
+        "1 Trivial",
+        "2 Easy",
+        "3 Medium",
+        "4 Challenging",
+        "5 Hard",
+        "6 Extreme",
+        "7 Suicide Mission",
+        "8 Impossible",
+        "9 Super Helldive"
+      ];
+
+      const completionOptions = ["Yes", "No"];
+
+      const form = document.getElementById("missionForm");
+      const missionsContainer = document.getElementById("missionsContainer");
+      const addMissionBtn = document.getElementById("addMissionBtn");
+      const entriesTable = document.getElementById("entriesTable");
+      const tbody = entriesTable.querySelector("tbody");
+      const exportBtn = document.getElementById("exportBtn");
+
+      let entries = [];
+      let recordedStartTime = null;
+      let recordedEndTime = null;
+
+      document.getElementById("startTimeBtn").addEventListener("click", () => {
+        recordedStartTime = new Date();
+        document.getElementById("startTimeDisplay").textContent =
+          `Start Time: ${recordedStartTime.toLocaleTimeString()}`;
+      });
+
+      document.getElementById("endTimeBtn").addEventListener("click", () => {
+        recordedEndTime = new Date();
+        document.getElementById("endTimeDisplay").textContent = `End Time: ${recordedEndTime.toLocaleTimeString()}`;
+      });
+
+      function createMissionEntry(prefillMission = null) {
+        const div = document.createElement("div");
+        div.className = "mission-entry";
+
+        const missionLabel = document.createElement("label");
+        missionLabel.textContent = "Mission Name *";
+        div.appendChild(missionLabel);
+
+        const missionSelect = document.createElement("select");
+        missionSelect.name = "missionName";
+        missionSelect.required = true;
+
+        const defaultOption = document.createElement("option");
+        defaultOption.value = "";
+        defaultOption.textContent = `-- Select mission --`;
+        missionSelect.appendChild(defaultOption);
+
+        const allMissions = [];
+        for (const [category, missionList] of Object.entries(missionsData)) {
+          const sortedMissions = [...missionList].sort((a, b) => a.localeCompare(b));
+          allMissions.push({ category: category, missions: sortedMissions });
+        }
+
+        allMissions.forEach((group) => {
+          const optgroup = document.createElement("optgroup");
+          optgroup.label = group.category;
+          group.missions.forEach((m) => {
+            const option = document.createElement("option");
+            option.value = m;
+            option.textContent = m;
+            if (prefillMission && prefillMission.missionName === m) {
+              option.selected = true;
+            }
+            optgroup.appendChild(option);
+          });
+          missionSelect.appendChild(optgroup);
+        });
+        div.appendChild(missionSelect);
+
+        const diffLabel = document.createElement("label");
+        diffLabel.textContent = "Difficulty *";
+        div.appendChild(diffLabel);
+
+        const diffSelect = document.createElement("select");
+        diffSelect.name = "difficulty";
+        diffSelect.required = true;
+        difficulties.forEach((d) => {
+          const option = document.createElement("option");
+          option.value = d;
+          option.textContent = d;
+          if (prefillMission && prefillMission.difficulty === d) {
+            option.selected = true;
+          }
+          diffSelect.appendChild(option);
+        });
+        div.appendChild(diffSelect);
+
+        const completedLabel = document.createElement("label");
+        completedLabel.textContent = "Mission Completed *";
+        div.appendChild(completedLabel);
+
+        const completedSelect = document.createElement("select");
+        completedSelect.name = "completed";
+        completedSelect.required = true;
+        completionOptions.forEach((c) => {
+          const option = document.createElement("option");
+          option.value = c;
+          option.textContent = c;
+          if (prefillMission && prefillMission.completed === c) {
+            option.selected = true;
+          }
+          completedSelect.appendChild(option);
+        });
+        div.appendChild(completedSelect);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.style.marginTop = "8px";
+        removeBtn.textContent = "Remove Mission";
+        removeBtn.addEventListener("click", () => {
+          missionsContainer.removeChild(div);
+          if (missionsContainer.children.length === 0) {
+            missionsContainer.appendChild(createMissionEntry());
+          }
+        });
+        div.appendChild(removeBtn);
+
+        return div;
+      }
+
+      addMissionBtn.addEventListener("click", () => {
+        missionsContainer.appendChild(createMissionEntry());
+      });
+
+      missionsContainer.appendChild(createMissionEntry());
+
+      document.getElementById("nameInput").addEventListener("input", (e) => {
+        const nameVal = e.target.value.trim();
+
+        // Only reset name-related fields
+        if (!nameVal) {
+          form.querySelector("#planetsInput").value = "";
+          form.querySelector("#deploymentType").value = "";
+          return;
+        }
+
+        const matchedEntries = entries.filter((entry) => entry.name.toLowerCase() === nameVal.toLowerCase());
+        if (matchedEntries.length === 0) {
+          // Clear only planet and deployment type
+          form.querySelector("#planetsInput").value = "";
+          form.querySelector("#deploymentType").value = "";
+          return;
+        }
+
+        const latest = matchedEntries[matchedEntries.length - 1];
+
+        // Only populate planet and deployment type
+        form.querySelector("#planetsInput").value = latest.planets;
+        form.querySelector("#deploymentType").value = latest.deploymentType;
+
+        // Do not modify: missionDate, accomplishments, causeOfDeath, missions
+      });
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+
+        if (!recordedStartTime || !recordedEndTime) {
+          alert("Please record both start and end times.");
+          return;
+        }
+
+        const now = new Date(); // capture entry date
+
+        // Assume start/end are on same day for logging
+        const start = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          recordedStartTime.getHours(),
+          recordedStartTime.getMinutes(),
+          recordedStartTime.getSeconds()
+        );
+        const end = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          recordedEndTime.getHours(),
+          recordedEndTime.getMinutes(),
+          recordedEndTime.getSeconds()
+        );
+
+        if (end < start) {
+          alert("End Time cannot be earlier than Start Time.");
+          return;
+        }
+
+        const missionEntries = [];
+        const missionDivs = missionsContainer.querySelectorAll(".mission-entry");
+        for (const div of missionDivs) {
+          const missionName = div.querySelector('select[name="missionName"]').value;
+          const difficulty = div.querySelector('select[name="difficulty"]').value;
+          const completed = div.querySelector('select[name="completed"]').value;
+
+          if (!missionName || !difficulty || !completed) {
+            alert("Please complete all mission fields.");
+            return;
+          }
+
+          missionEntries.push({ missionName, difficulty, completed });
+        }
+
+        const duration = Math.round((end - start) / 60000);
+
+        const entry = {
+          name: form.querySelector("#nameInput").value.trim(),
+          planets: form.querySelector("#planetsInput").value.trim(),
+          deploymentType: form.querySelector("#deploymentType").value,
+          startTime: start.toISOString(),
+          endTime: end.toISOString(),
+          duration,
+          missions: missionEntries,
+          accomplishments: form.querySelector("#accomplishments").value.trim(),
+          causeOfDeath: form.querySelector("#causeOfDeath").value.trim()
+        };
+
+        entries.push(entry);
+        renderTable();
+
+        form.reset();
+        missionsContainer.innerHTML = "";
+        missionsContainer.appendChild(createMissionEntry());
+
+        recordedStartTime = null;
+        recordedEndTime = null;
+        document.getElementById("startTimeDisplay").textContent = "";
+        document.getElementById("endTimeDisplay").textContent = "";
+      });
+
+      function renderTable() {
+        tbody.innerHTML = "";
+        if (entries.length === 0) {
+          entriesTable.style.display = "none";
+          exportBtn.style.display = "none";
+          return;
+        }
+        entriesTable.style.display = "";
+        exportBtn.style.display = "";
+
+        entries.forEach((entry) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+        <td>${entry.name}</td>
+        <td>${entry.planets}</td>
+        <td>${entry.deploymentType}</td>
+        <td>${new Date(entry.startTime).toLocaleString()}</td>
+        <td>${new Date(entry.endTime).toLocaleString()}</td>
+        <td>${entry.duration}</td>
+        <td>${entry.missions.map((m) => `${m.missionName} | ${m.difficulty} | ${m.completed}`).join("<br>")}</td>
+        <td>${entry.accomplishments}</td>
+        <td>${entry.causeOfDeath}</td>
+      `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      exportBtn.addEventListener("click", () => {
+        if (entries.length === 0) {
+          alert("No entries to export.");
+          return;
+        }
+
+        const csvHeaders = [
+          "Name",
+          "Planet(s)",
+          "Deployment Type",
+          "Start Time",
+          "End Time",
+          "Duration (mins)",
+          "Missions (Name | Difficulty | Completed)",
+          "Accomplishments",
+          "Cause of Death",
+          "Log Date"
+        ];
+
+        const csvRows = [csvHeaders.join(",")];
+
+        entries.forEach((entry) => {
+          const missionsText = entry.missions
+            .map((m) => `${m.missionName} | ${m.difficulty} | ${m.completed}`)
+            .join(" ; ");
+          const row = [
+            `"${entry.name}"`,
+            `"${entry.planets}"`,
+            `"${entry.deploymentType}"`,
+            `"${new Date(entry.startTime).toLocaleString()}"`,
+            `"${new Date(entry.endTime).toLocaleString()}"`,
+            entry.duration,
+            `"${missionsText}"`,
+            `"${entry.accomplishments}"`,
+            `"${entry.causeOfDeath}"`,
+            `"${new Date(entry.logDate).toLocaleString()}"`
+          ];
+
+          csvRows.push(row.join(","));
+        });
+
+        const csvContent = csvRows.join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "helldivers_missions_log.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    </script>
+  </body>
+</html>
